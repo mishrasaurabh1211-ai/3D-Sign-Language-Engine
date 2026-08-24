@@ -21,9 +21,4 @@ The application is built on a split-server architecture, isolating the heavy mat
 * **Web Frameworks:** Streamlit, Three.js, HTML5/WebGL
 * **Data Processing:** NumPy, Pandas
 
-## 🚀 How to Run Locally
 
-1. **Clone the repository:**
-   ```bash
-   git clone [https://github.com/YOUR_GITHUB_USERNAME/YOUR_REPO_NAME.git](https://github.com/YOUR_GITHUB_USERNAME/YOUR_REPO_NAME.git)
-   cd YOUR_REPO_NAME
