@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>3D Sign Language Translator - Volumetric Avatar</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #0d1117; color: white; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #ui-container { position: absolute; top: 20px; left: 20px; background: rgba(22, 27, 34, 0.9); padding: 22px; border-radius: 10px; border: 1px solid #30363d; box-shadow: 0 8px 24px rgba(0,0,0,0.5); z-index: 10; max-width: 360px;}
+        h2 { margin: 0 0 12px 0; color: #58a6ff; text-transform: uppercase; letter-spacing: 1px; font-size: 1.15rem;}
+        .badge { background: #238636; padding: 4px 8px; border-radius: 4px; font-size: 12px; margin-right: 5px; font-weight: bold; color: #ffffff;}
+        .info-text { color: #8b949e; font-size: 14px; margin: 8px 0;}
+    </style>
+</head>
+<body>
+    <!-- Core 3D Library -->
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+
+    <script>
+        // 1. Scene & Camera Setup
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 0, 1.3);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // 2. Studio Lighting for 3D Volume & Shading
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        keyLight.position.set(2, 4, 3);
+        scene.add(keyLight);
+
+        const fillLight = new THREE.DirectionalLight(0x58a6ff, 0.6);
+        fillLight.position.set(-3, -2, 2);
+        scene.add(fillLight);
+
+        // 3. Avatar Mesh Group
+        const avatarGroup = new THREE.Group();
+        scene.add(avatarGroup);
+
+        // 4. Realistic Surface Material (Skin / Stylized Flesh Tone)
+        const skinMaterial = new THREE.MeshStandardMaterial({
+            color: 0xe0a899,
+            roughness: 0.45,
+            metalness: 0.1
+        });
+
+        const jointMaterial = new THREE.MeshStandardMaterial({
+            color: 0xd49585,
+            roughness: 0.4,
+            metalness: 0.1
+        });
+
+        const jointGeometry = new THREE.SphereGeometry(0.016, 20, 20);
+
+        // MediaPipe Landmark Bone Connections
+        const handBones = [
+            [0, 1], [1, 2], [2, 3], [3, 4],          // Thumb
+            [0, 5], [5, 6], [6, 7], [7, 8],          // Index
+            [5, 9], [9, 10], [10, 11], [11, 12],     // Middle
+            [9, 13], [13, 14], [14, 15], [15, 16],   // Ring
+            [13, 17], [17, 18], [18, 19], [19, 20],  // Pinky
+            [0, 17]                                  // Palm base
+        ];
+
+        let aiAnimationData = null;
+        let currentFrame = 0;
+
+        // 5. Procedural 3D Cylinder Generator between two 3D points
+        function createBoneCylinder(p1, p2, radius = 0.012) {
+            const distance = p1.distanceTo(p2);
+            if (distance < 0.0001) return null;
+
+            const cylinderGeo = new THREE.CylinderGeometry(radius, radius * 0.9, distance, 16);
+            const cylinder = new THREE.Mesh(cylinderGeo, skinMaterial);
+
+            // Midpoint position
+            const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+            cylinder.position.copy(mid);
+
+            // Orient cylinder to point from p1 to p2
+            const orientation = new THREE.Matrix4();
+            const sourceVector = new THREE.Vector3(0, 1, 0);
+            const targetVector = new THREE.Vector3().subVectors(p2, p1).normalize();
+
+            orientation.lookAt(p1, p2, new THREE.Vector3(0, 1, 0));
+            cylinder.quaternion.setFromUnitVectors(sourceVector, targetVector);
+
+            return cylinder;
+        }
+
+        // 6. Fetch MoCap JSON
+        fetch('translation_mocap.json')
+            .then(res => {
+                if (!res.ok) throw new Error("File 'translation_mocap.json' not found");
+                return res.json();
+            })
+            .then(data => {
+                aiAnimationData = data;
+                document.getElementById('status').innerText = "SUCCESS! Rendering Volumetric 3D Model";
+                document.getElementById('status').style.color = "#3fb950";
+                startAnimationLoop();
+            })
+            .catch(err => {
+                document.getElementById('status').innerText = "ERROR: " + err.message;
+                document.getElementById('status').style.color = "#f85149";
+            });
+
+        // 7. Animation Loop
+        function startAnimationLoop() {
+            setInterval(() => {
+                if (!aiAnimationData) return;
+
+                // Clear previous frame meshes
+                while (avatarGroup.children.length > 0) {
+                    avatarGroup.remove(avatarGroup.children[0]);
+                }
+
+                const frameData = aiAnimationData[currentFrame];
+                const landmarkPositions = new Map();
+
+                if (frameData) {
+                    // Extract and scale right-hand 3D coordinates
+                    frameData.forEach(joint => {
+                        if (joint.type === 'right_hand') {
+                            const x = (joint.x - 0.5) * 1.6;
+                            const y = -(joint.y - 0.5) * 1.6;
+                            const z = joint.z * 1.6;
+                            landmarkPositions.set(joint.landmark_index, new THREE.Vector3(x, y, z));
+                        }
+                    });
+
+                    // Render Solid 3D Joints (Spheres)
+                    landmarkPositions.forEach((pos, idx) => {
+                        const sphere = new THREE.Mesh(jointGeometry, jointMaterial);
+                        sphere.position.copy(pos);
+                        avatarGroup.add(sphere);
+                    });
+
+                    // Render Solid 3D Bone Segments (Cylinders)
+                    handBones.forEach(([startIdx, endIdx]) => {
+                        const startPos = landmarkPositions.get(startIdx);
+                        const endPos = landmarkPositions.get(endIdx);
+
+                        if (startPos && endPos) {
+                            const boneMesh = createBoneCylinder(startPos, endPos, 0.011);
+                            if (boneMesh) avatarGroup.add(boneMesh);
+                        }
+                    });
+                }
+
+                currentFrame = (currentFrame + 1) % aiAnimationData.length;
+            }, 80);
+        }
+
+        // 8. Render Engine
+        function animate() {
+            requestAnimationFrame(animate);
+            avatarGroup.rotation.y = Math.sin(Date.now() * 0.0008) * 0.25;
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
