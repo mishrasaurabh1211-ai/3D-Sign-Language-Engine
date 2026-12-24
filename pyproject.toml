@@ -48,3 +48,6 @@ testpaths = ["tests"]
 markers = [
     "dataset: tests that require the local asl-signs dataset",
 ]
+[[tool.mypy.overrides]]
+module = ["pyarrow.*", "sklearn.*"]
+ignore_missing_imports = true
