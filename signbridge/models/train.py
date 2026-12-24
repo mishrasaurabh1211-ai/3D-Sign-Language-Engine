@@ -10,6 +10,8 @@ from pathlib import Path
 import pandas as pd
 import torch
 import torch.nn as nn
+from torch.amp.autocast_mode import autocast
+from torch.amp.grad_scaler import GradScaler
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -32,7 +34,7 @@ def train_one_epoch(
     use_amp: bool,
 ) -> tuple[float, float]:
     model.train()
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    scaler = GradScaler("cuda", enabled=use_amp)
     total_loss = 0.0
     correct = 0
     total = 0
@@ -43,7 +45,7 @@ def train_one_epoch(
         y = y.to(device, non_blocking=True)
 
         optimizer.zero_grad(set_to_none=True)
-        with torch.amp.autocast("cuda", enabled=use_amp):
+        with autocast("cuda", enabled=use_amp):
             logits = model(x, mask)
             loss = criterion(logits, y)
 
@@ -77,7 +79,7 @@ def evaluate(
         mask = mask.to(device, non_blocking=True)
         y = y.to(device, non_blocking=True)
 
-        with torch.amp.autocast("cuda", enabled=use_amp):
+        with autocast("cuda", enabled=use_amp):
             logits = model(x, mask)
             loss = criterion(logits, y)
 
@@ -149,7 +151,9 @@ def main() -> None:
     print(f"Device: {device} | Train: {len(train_ds)} | Val: {len(val_ds)}")
     t0 = time.perf_counter()
     for epoch in range(1, args.epochs + 1):
-        tr_loss, tr_acc = train_one_epoch(model, train_loader, optimizer, criterion, device, use_amp)
+        tr_loss, tr_acc = train_one_epoch(
+            model, train_loader, optimizer, criterion, device, use_amp
+        )
         va_loss, va_acc = evaluate(model, val_loader, criterion, device, use_amp)
         scheduler.step()
 
